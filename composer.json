@@ -60,9 +60,10 @@
         "https://www.drupal.org/project/menu_link/issues/3092282": "https://git.drupalcode.org/project/menu_link/-/merge_requests/8.patch"
       },
       "drupal/menu_link_weight": {
-        "https://git.drupalcode.org/project/menu_link_weight/-/work_items/3606999": "https://sws-devguide.stanford.edu/sites/g/files/sbiybj17516/files/menu_link_weight-3606999.patch",
+        "https://www.drupal.org/project/menu_link_weight/issues/3099139": "https://www.drupal.org/files/issues/2019-12-05/menu_link_weight-target_blank-3099139.patch",
         "https://www.drupal.org/project/menu_link_weight/issues/3410674": "https://www.drupal.org/files/issues/2023-12-23/menu_link_weight-3410674.patch",
-        "https://www.drupal.org/project/menu_link_weight/issues/3099139": "https://www.drupal.org/files/issues/2019-12-05/menu_link_weight-target_blank-3099139.patch"
+        "https://www.drupal.org/project/menu_link_weight/issues/2875984": "https://sws-devguide.stanford.edu/sites/g/files/sbiybj17516/files/menu_link_weight-2875984.patch",
+        "https://git.drupalcode.org/project/menu_link_weight/-/work_items/3606999": "https://sws-devguide.stanford.edu/sites/g/files/sbiybj17516/files/menu_link_weight-3606999.patch"
       },
       "drupal/pdb": {
         "https://www.drupal.org/project/pdb/issues/3532359": "https://www.drupal.org/files/issues/2025-06-25/3532359-pdb_block_void_return_type_20250625_104646.patch"
