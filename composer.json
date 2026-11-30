@@ -17,6 +17,7 @@
     "drupal/focal_point": "<2.0.0-alpha1",
     "drupal/google_analytics": "<4.0.0",
     "drupal/google_tag": "<2.1.0",
+    "drupal/menu_admin_per_menu": "<1.8.0",
     "drupal/menu_link": "<2.0.0",
     "drupal/redirect": "<1.12.0",
     "drupal/views_infinite_scroll": "<2.0.0",
@@ -59,6 +60,7 @@
         "https://www.drupal.org/project/menu_link/issues/3092282": "https://git.drupalcode.org/project/menu_link/-/merge_requests/8.patch"
       },
       "drupal/menu_link_weight": {
+        "https://git.drupalcode.org/project/menu_link_weight/-/work_items/3606999": "https://sws-devguide.stanford.edu/sites/g/files/sbiybj17516/files/menu_link_weight-3606999.patch",
         "https://www.drupal.org/project/menu_link_weight/issues/3410674": "https://www.drupal.org/files/issues/2023-12-23/menu_link_weight-3410674.patch",
         "https://www.drupal.org/project/menu_link_weight/issues/3099139": "https://www.drupal.org/files/issues/2019-12-05/menu_link_weight-target_blank-3099139.patch"
       },
