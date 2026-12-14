@@ -30,7 +30,7 @@
         "Exit code on fatal error": "https://sws-devguide.stanford.edu/sites/g/files/sbiybj17516/files/codeception-fatal-error-exit.patch"
       },
       "drupal/colorbox": {
-        "https://www.drupal.org/project/colorbox/issues/3278470": "https://git.drupalcode.org/project/colorbox/-/merge_requests/14.patch"
+        "https://www.drupal.org/project/colorbox/issues/3278470": "https://sws-devguide.stanford.edu/sites/g/files/sbiybj17516/files/colorbox-3278470.patch"
       },
       "drupal/config_readonly": {
         "https://www.drupal.org/project/config_readonly/issues/2892631": "https://www.drupal.org/files/issues/2023-07-18/config-readonly-2892631-27.patch"
@@ -44,7 +44,7 @@
         "Disable https://www.drupal.org/project/drupal/issues/343535": "https://sws-devguide.stanford.edu/sites/g/files/sbiybj17516/files/drupal-disable_ajax_views_query_params-343535.patch"
       },
       "drupal/default_content": {
-        "https://www.drupal.org/project/default_content/issues/3160146": "https://git.drupalcode.org/project/default_content/-/merge_requests/15.patch",
+        "https://www.drupal.org/project/default_content/issues/3160146": "https://sws-devguide.stanford.edu/sites/g/files/sbiybj17516/files/default_content-3160146.patch",
         "https://www.drupal.org/project/default_content/issues/2698425": "https://www.drupal.org/files/issues/2020-09-02/default_content-integrity_constrait_violation-3162987-2.patch"
       },
       "drupal/graphql_compose": {
@@ -53,7 +53,7 @@
       },
       "drupal/menu_link": {
         "https://www.drupal.org/project/menu_link/issues/3145735": "https://www.drupal.org/files/issues/2022-03-22/menu_link-empty-entity-error-3145735-7.patch",
-        "https://www.drupal.org/project/menu_link/issues/3092282": "https://git.drupalcode.org/project/menu_link/-/merge_requests/8.patch"
+        "https://www.drupal.org/project/menu_link/issues/3092282": "https://sws-devguide.stanford.edu/sites/g/files/sbiybj17516/files/menu_link-3092282.patch"
       },
       "drupal/menu_link_weight": {
         "https://www.drupal.org/project/menu_link_weight/issues/3099139": "https://www.drupal.org/files/issues/2019-12-05/menu_link_weight-target_blank-3099139.patch",
@@ -69,7 +69,7 @@
         "https://www.drupal.org/project/redirect/issues/3588067": "https://www.drupal.org/files/issues/2026-05-01/3588067-param-not-converted.patch"
       },
       "drupal/response_code_condition": {
-        "https://www.drupal.org/project/response_code_condition/issues/3366575": "https://git.drupalcode.org/project/response_code_condition/-/merge_requests/2.patch"
+        "https://www.drupal.org/project/response_code_condition/issues/3366575": "https://sws-devguide.stanford.edu/sites/g/files/sbiybj17516/files/response_code_condition-3366575.patch"
       },
       "drupal/shield": {
         "https://www.drupal.org/project/shield/issues/3304657": "https://www.drupal.org/files/issues/2025-02-05/shield-undefined_constant-3304657-23.patch",
