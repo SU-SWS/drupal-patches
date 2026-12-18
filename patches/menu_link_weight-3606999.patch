@@ -1,0 +1,75 @@
+diff --git a/menu_link_weight.menu_ui.inc b/menu_link_weight.menu_ui.inc
+index 11ed83c..0cb97ba 100644
+--- a/menu_link_weight.menu_ui.inc
++++ b/menu_link_weight.menu_ui.inc
+@@ -55,10 +55,9 @@ function _menu_link_weight_menu_link_form_alter(&$form, FormStateInterface $form
+ 
+   $is_admin = $current_user->hasPermission('administer menu') && isset($form);
+   $is_admin_per_menu = $module_handler->moduleExists('menu_admin_per_menu')
+-    && function_exists('menu_admin_per_menu_filter_parent_options')
+     && isset($form['menu_parent']['#options'])
+     && !$current_user->hasPermission('administer menu')
+-    && menu_admin_per_menu_filter_parent_options($current_user, $form['menu_parent']['#options']);
++    && _menu_link_weight_menu_admin_per_menu_options($current_user, $form['menu_parent']['#options']);
+ 
+   // Only allow users with the "administer menu" permission or that the Menu
+   // Admin Per Menu has granted access to some menus.
+diff --git a/menu_link_weight.module b/menu_link_weight.module
+index c67fb32..434f495 100644
+--- a/menu_link_weight.module
++++ b/menu_link_weight.module
+@@ -11,6 +11,7 @@ use Drupal\Core\Form\FormStateInterface;
+ use Drupal\Core\Link;
+ use Drupal\Core\Menu\MenuTreeParameters;
+ use Drupal\Core\Render\Element;
++use Drupal\Core\Session\AccountInterface;
+ use Drupal\Core\Url;
+ use Drupal\system\Entity\Menu;
+ use Drupal\Core\Routing\RouteMatchInterface;
+@@ -237,3 +238,29 @@ function _menu_link_weight_get_tree($menu_name, $parent_id) {
+   );
+   return $menu_link_tree->transform($tree, $manipulators);
+ }
++
++/**
++ * Filters menu parent options to the menus Menu Admin Per Menu allows.
++ *
++ * Menu Admin Per Menu 1.8 moved its hooks into a class and removed the
++ * menu_admin_per_menu_filter_parent_options() function, so use its
++ * "allowed menus" service, which exists in both 1.7 and 1.8.
++ *
++ * @param \Drupal\Core\Session\AccountInterface $account
++ *   The user to check for access.
++ * @param array $options
++ *   Menu parent option labels keyed by "menu_name:plugin_id".
++ *
++ * @return array
++ *   The options in menus the user is allowed to administer.
++ */
++function _menu_link_weight_menu_admin_per_menu_options(AccountInterface $account, array $options): array {
++  if (!\Drupal::hasService('menu_admin_per_menu.allowed_menus')) {
++    return [];
++  }
++  $allowed_menus = \Drupal::service('menu_admin_per_menu.allowed_menus')->getPerMenuPermissions($account);
++  return array_filter($options, function ($key) use ($allowed_menus) {
++    [$menu] = explode(':', (string) $key, 2);
++    return in_array($menu, $allowed_menus);
++  }, ARRAY_FILTER_USE_KEY);
++}
+diff --git a/menu_link_weight.node.inc b/menu_link_weight.node.inc
+index a166f64..b40a516 100644
+--- a/menu_link_weight.node.inc
++++ b/menu_link_weight.node.inc
+@@ -18,10 +18,9 @@ function menu_link_weight_form_node_form_alter(&$form, FormStateInterface $form_
+ 
+   $is_admin = $current_user->hasPermission('administer menu') && isset($form['field_menulink']['widget'][0]);
+   $is_admin_per_menu = $module_handler->moduleExists('menu_admin_per_menu')
+-    && function_exists('menu_admin_per_menu_filter_parent_options')
+     && isset($form['field_menulink']['widget'][0]['menu_parent']['#options'])
+     && !$current_user->hasPermission('administer menu')
+-    && menu_admin_per_menu_filter_parent_options($current_user, $form['field_menulink']['widget'][0]['menu_parent']['#options']);
++    && _menu_link_weight_menu_admin_per_menu_options($current_user, $form['field_menulink']['widget'][0]['menu_parent']['#options']);
+ 
+   // Only allow users with the "administer menu" permission or that the Menu
+   // Admin Per Menu has granted access to some menus.
+

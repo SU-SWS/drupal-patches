@@ -1,0 +1,14 @@
+diff --git a/core/modules/views/src/Controller/ViewAjaxController.php b/core/modules/views/src/Controller/ViewAjaxController.php
+index 396648b4..f8df52a2 100644
+--- a/core/modules/views/src/Controller/ViewAjaxController.php
++++ b/core/modules/views/src/Controller/ViewAjaxController.php
+@@ -169,7 +169,7 @@ class ViewAjaxController implements ContainerInjectionInterface {
+         $preview = $view->preview($display_id, $args);
+         $request->attributes->remove('ajax_page_state');
+         if ($target_url) {
+-          $response->addCommand(new SetBrowserUrl($target_url->toString()));
++          // $response->addCommand(new SetBrowserUrl($target_url->toString()));
+         }
+         $response->addCommand(new ReplaceCommand(".js-view-dom-id-$dom_id", $preview));
+         $response->addCommand(new PrependCommand(".js-view-dom-id-$dom_id", ['#type' => 'status_messages']));
+

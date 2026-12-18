@@ -1,0 +1,13 @@
+diff --git a/src/Codeception/Subscriber/ErrorHandler.php b/src/Codeception/Subscriber/ErrorHandler.php
+index 729edd2..3225481 100644
+--- a/src/Codeception/Subscriber/ErrorHandler.php
++++ b/src/Codeception/Subscriber/ErrorHandler.php
+@@ -175,6 +175,7 @@ class ErrorHandler implements EventSubscriberInterface
+ 
+         echo "\n\n\nFATAL ERROR. TESTS NOT FINISHED.\n";
+         echo sprintf("%s \nin %s:%d\n", $error['message'], $error['file'], $error['line']);
++        exit(125);
+     }
+ 
+     private function registerDeprecationErrorHandler(): void
+

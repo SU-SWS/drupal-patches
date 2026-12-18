@@ -1,0 +1,28 @@
+diff --git a/core/lib/Drupal/Core/Pager/PagerParameters.php b/core/lib/Drupal/Core/Pager/PagerParameters.php
+index b5b2cf9b..1fdcbd54 100644
+--- a/core/lib/Drupal/Core/Pager/PagerParameters.php
++++ b/core/lib/Drupal/Core/Pager/PagerParameters.php
+@@ -55,7 +55,7 @@ public function findPage($pager_id = 0) {
+    */
+   public function getPagerQuery() {
+     $query = $this->getPagerParameter();
+-    return !empty($query) ? explode(',', $query) : [];
++    return (!empty($query) && !is_array($query)) ? explode(',', $query) : [];
+   }
+ 
+   /**
+@@ -64,7 +64,12 @@ public function getPagerQuery() {
+   public function getPagerParameter() {
+     $request = $this->requestStack->getCurrentRequest();
+     if ($request) {
+-      return $request->query->get('page', '');
++      try {
++        return $request->query->get('page', '');
++      }
++      catch (\Exception $e) {
++        return $request->query->all('page') ?: '';
++      }
+     }
+     return '';
+   }
+
