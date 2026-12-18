@@ -1,0 +1,13 @@
+diff --git a/modules/graphql_compose_routes/src/Plugin/GraphQL/DataProducer/RedirectStatusCode.php b/modules/graphql_compose_routes/src/Plugin/GraphQL/DataProducer/RedirectStatusCode.php
+index 03b3799700fe1541a80a0afff024ff5d55d7d418..ccc174dd0669077c088a95a86ff3008cb988f6ae 100644
+--- a/modules/graphql_compose_routes/src/Plugin/GraphQL/DataProducer/RedirectStatusCode.php
++++ b/modules/graphql_compose_routes/src/Plugin/GraphQL/DataProducer/RedirectStatusCode.php
+@@ -39,7 +39,7 @@ class RedirectStatusCode extends DataProducerPluginBase {
+    *   The HTTP status code.
+    */
+   public function resolve(mixed $redirect): int {
+-    return $redirect->getStatusCode();
++    return (int) $redirect->getStatusCode();
+   }
+ 
+ }

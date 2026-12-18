@@ -1,0 +1,561 @@
+diff --git a/src/Controller/ImageStyleDownloadController.php b/src/Controller/ImageStyleDownloadController.php
+index d51af48..bbf1b74 100644
+--- a/src/Controller/ImageStyleDownloadController.php
++++ b/src/Controller/ImageStyleDownloadController.php
+@@ -62,7 +62,7 @@ class ImageStyleDownloadController extends FileDownloadController {
+    * @param \Drupal\Core\StreamWrapper\StreamWrapperManagerInterface|null $stream_wrapper_manager
+    *   The stream wrapper manager.
+    */
+-  public function __construct(LockBackendInterface $lock, ImageFactory $image_factory, Webp $webp, StreamWrapperManagerInterface $stream_wrapper_manager = NULL) {
++  public function __construct(LockBackendInterface $lock, ImageFactory $image_factory, Webp $webp, ?StreamWrapperManagerInterface $stream_wrapper_manager = NULL) {
+     parent::__construct($stream_wrapper_manager);
+     $this->lock = $lock;
+     $this->imageFactory = $image_factory;
+@@ -105,27 +105,16 @@ class ImageStyleDownloadController extends FileDownloadController {
+   public function deliver(Request $request, $scheme, ImageStyleInterface $image_style) {
+     $target = $request->query->get('file');
+     $image_uri = $scheme . '://' . $target;
+-
+-    if ($webp_wanted = preg_match('/\.webp$/', $image_uri)) {
+-      $destination = $this->webp->getWebpDestination($image_uri, '@directory@filename');
+-      $possible_image_uris = [$destination];
+-
+-      // Try out the different possible sources for a webp image.
+-      $extensions = [
+-        '.jpg',
+-        '.jpeg',
+-        '.png',
+-      ];
+-      foreach ($extensions as $extension) {
+-        $possible_image_uris[] = str_replace('.webp', mb_strtoupper($extension), $image_uri);
+-        $possible_image_uris[] = str_replace('.webp', $extension, $image_uri);
+-      }
+-
+-      foreach ($possible_image_uris as $possible_image_uri) {
+-        if (file_exists($possible_image_uri)) {
+-          $image_uri = $possible_image_uri;
+-          break;
+-        }
++    $webp_wanted = preg_match('/\.webp$/', $image_uri);
++    if ($webp_wanted) {
++      // Drop the webp extension to get the source image.
++      $source_uri = $this->webp->getWebpDestination($image_uri, '@directory@filename');
++      // A webp copy of the source image (e.g. image.jpg.webp, created by
++      // FileDownloadController) can exist next to the source. The derivative
++      // token is generated from the source image, so use the source when the
++      // token matches it instead of the webp copy.
++      if (!file_exists($image_uri) || (file_exists($source_uri) && hash_equals($request->query->get(IMAGE_DERIVATIVE_TOKEN, ''), $image_style->getPathToken($source_uri)))) {
++        $image_uri = $source_uri;
+       }
+     }
+ 
+@@ -162,11 +151,11 @@ class ImageStyleDownloadController extends FileDownloadController {
+     if (!$this->config('image.settings')->get('allow_insecure_derivatives') || strpos(ltrim($target, '\/'), 'styles/') === 0) {
+       $valid &= hash_equals($request->query->get(IMAGE_DERIVATIVE_TOKEN, ''), $image_style->getPathToken($image_uri));
+ 
+-			// ImageAPI Optimize case: generator searches for a WEBP, but image style
+-			// returns a non-WEBP (!= tokens). Sanity checks that image_style returns a token.
+-			if (!$valid && ($image_style->getDerivativeExtension(pathinfo($image_uri)['extension']) != "webp")) {
+-				$valid = ($image_style->getPathToken($image_uri)) ? true : false;
+-			}
++      // ImageAPI Optimize case: generator searches for a WEBP, but image style
++      // returns a non-WEBP (!= tokens). Sanity checks that image_style returns a token.
++      if (!$valid && ($image_style->getDerivativeExtension(pathinfo($image_uri)['extension']) != "webp")) {
++        $valid = ($image_style->getPathToken($image_uri)) ? TRUE : FALSE;
++      }
+     }
+     if (!$valid) {
+       throw new AccessDeniedHttpException();
+@@ -207,12 +196,13 @@ class ImageStyleDownloadController extends FileDownloadController {
+     if ($success) {
+       $image = $this->imageFactory->get($derivative_uri);
+ 
+-      if ($webp_wanted && ($webp = $this->webp->createWebpCopy($image->getSource())) && in_array('image/webp', $request->getAcceptableContentTypes())) {
+-        return $this->webpResponse($webp, $headers, $scheme);
+-      }
+-      else {
+-        return $this->response($image, $headers, $scheme);
++      if ($webp_wanted && in_array('image/webp', $request->getAcceptableContentTypes())) {
++        $webp = $this->webp->getOrCreateWebpCopy($image->getSource());
++        if ($webp) {
++          return $this->webpResponse($webp, $headers, $scheme);
++        }
+       }
++      return $this->response($image, $headers, $scheme);
+     }
+     else {
+       $this->logger->notice('Unable to generate the derived image located at %path.', ['%path' => $derivative_uri]);
+diff --git a/src/Webp.php b/src/Webp.php
+index 7d5382c..45dc6b5 100644
+--- a/src/Webp.php
++++ b/src/Webp.php
+@@ -124,7 +124,7 @@ class Webp {
+       // If we can generate a GD resource from the source image, generate the
+       // URI of the WebP copy and try to create it.
+       if ($sourceImage !== NULL) {
+-        $destination = $this->getWebpDestination($uri, '@directory@filename.webp');
++        $destination = $this->getWebpDestination($uri, '@directory@filename.@extension.webp');
+ 
+         imagesavealpha($sourceImage, TRUE);
+         imagealphablending($sourceImage, TRUE);
+@@ -174,6 +174,28 @@ class Webp {
+     }
+   }
+ 
++  /**
++   * Returns a cached webp copy or creates one if it does not yet exist.
++   *
++   * Avoids re-encoding the image on every request when a webp derivative
++   * is already on disk.
++   *
++   * @param string $uri
++   *   Source image URI.
++   * @param int|null $quality
++   *   Image quality factor (optional).
++   *
++   * @return string|false
++   *   The webp image path, or FALSE on failure.
++   */
++  public function getOrCreateWebpCopy($uri, $quality = NULL) {
++    $webp_uri = $this->getWebpDestination($uri, '@directory@filename.@extension.webp');
++    if (file_exists($webp_uri)) {
++      return $webp_uri;
++    }
++    return $this->createWebpCopy($uri, $quality);
++  }
++
+   /**
+    * Receives the srcset string of an image and returns the webp equivalent.
+    *
+@@ -184,7 +206,7 @@ class Webp {
+    *   Webp version of srcset
+    */
+   public function getWebpSrcset($srcset) {
+-    return preg_replace('/\.(png|jpg|jpeg)(\\?.*?)?(,| |$)/i', '.webp\\2\\3', $srcset);
++    return preg_replace('/\.(png|jpg|jpeg)(\\?.*?)?(,| |$)/i', '.\\1.webp\\2\\3', $srcset);
+   }
+ 
+   /**
+@@ -207,7 +229,7 @@ class Webp {
+     // We'll convert the image into webp.
+     $ImageMagickImg->apply('convert', ['extension' => 'webp', 'quality' => $quality]);
+ 
+-    $destination = $this->getWebpDestination($uri, '@directory@filename.webp');
++    $destination = $this->getWebpDestination($uri, '@directory@filename.@extension.webp');
+     if ($ImageMagickImg->save($destination)) {
+       $webp = $destination;
+ 
+diff --git a/tests/src/Unit/ImageStyleDownloadControllerTest.php b/tests/src/Unit/ImageStyleDownloadControllerTest.php
+new file mode 100644
+index 0000000..639f108
+--- /dev/null
++++ b/tests/src/Unit/ImageStyleDownloadControllerTest.php
+@@ -0,0 +1,190 @@
++<?php
++
++namespace Drupal\Tests\webp\Unit;
++
++use Drupal\Core\DependencyInjection\ContainerBuilder;
++use Drupal\Core\Image\Image;
++use Drupal\Core\Image\ImageFactory;
++use Drupal\Core\Lock\LockBackendInterface;
++use Drupal\Core\Logger\LoggerChannelFactoryInterface;
++use Drupal\Core\StreamWrapper\StreamWrapperManagerInterface;
++use Drupal\image\ImageStyleInterface;
++use Drupal\Tests\UnitTestCase;
++use Drupal\webp\Controller\ImageStyleDownloadController;
++use Drupal\webp\Webp;
++use Psr\Log\LoggerInterface;
++use Symfony\Component\HttpFoundation\Request;
++use Symfony\Component\HttpFoundation\Response;
++
++/**
++ * @coversDefaultClass \Drupal\webp\Controller\ImageStyleDownloadController
++ * @group webp
++ */
++class ImageStyleDownloadControllerTest extends UnitTestCase {
++
++  /**
++   * {@inheritdoc}
++   */
++  protected function setUp(): void {
++    parent::setUp();
++
++    // Minimal container so ControllerBase::config() and getLogger() resolve.
++    $loggerFactory = $this->createMock(LoggerChannelFactoryInterface::class);
++    $loggerFactory->method('get')->willReturn($this->createMock(LoggerInterface::class));
++
++    $container = new ContainerBuilder();
++    $container->set('config.factory', $this->getConfigFactoryStub([
++      'image.settings' => ['allow_insecure_derivatives' => TRUE],
++    ]));
++    $container->set('logger.factory', $loggerFactory);
++    $container->set('string_translation', $this->getStringTranslationStub());
++    \Drupal::setContainer($container);
++  }
++
++  /**
++   * Builds a controller whose webpResponse() and response() are stubbed out.
++   *
++   * Returns plain Response objects so tests do not need real files on disk
++   * to construct a BinaryFileResponse.
++   */
++  protected function buildController(Webp $webp, ImageFactory $imageFactory): ImageStyleDownloadController {
++    $lock = $this->createMock(LockBackendInterface::class);
++    $lock->method('acquire')->willReturn(TRUE);
++
++    $streamWrapperManager = $this->createMock(StreamWrapperManagerInterface::class);
++    $streamWrapperManager->method('isValidScheme')->willReturn(TRUE);
++
++    return new class($lock, $imageFactory, $webp, $streamWrapperManager) extends ImageStyleDownloadController {
++
++      /**
++       * {@inheritdoc}
++       */
++      protected function webpResponse($file, array $headers, $scheme): Response {
++        return new Response($file, 200, ['Content-Type' => 'image/webp']);
++      }
++
++      /**
++       * {@inheritdoc}
++       */
++      protected function response(Image $image, array $headers, $scheme): Response {
++        return new Response($image->getSource(), 200);
++      }
++
++    };
++  }
++
++  /**
++   * Builds a request using the file:// scheme.
++   *
++   * File:// URIs let file_exists() hit the real filesystem inside the
++   * controller without needing Drupal's stream wrapper infrastructure.
++   *
++   * @param string $sourceFile
++   *   Absolute path to an existing source file.
++   * @param bool $acceptWebp
++   *   Whether the Accept header includes image/webp.
++   *
++   * @return array
++   *   Array of [Request, target string].
++   */
++  protected function buildRequest(string $sourceFile, bool $acceptWebp = TRUE): array {
++    // $target is the raw path after the scheme — the controller reassembles it
++    // as "$scheme://$target", giving "file:///abs/path/to/file.jpg.webp".
++    $target = $sourceFile . '.webp';
++    $request = Request::create('/', 'GET', ['file' => $target]);
++    $request->headers->set('Accept', $acceptWebp ? 'image/webp,*/*' : 'text/html');
++    return [$request, $target];
++  }
++
++  /**
++   * @covers ::deliver
++   *
++   * When the browser accepts webp and getOrCreateWebpCopy() returns a path,
++   * deliver() must return a webp response for that path.
++   */
++  public function testDeliverWebpAcceptedReturnsWebpResponse(): void {
++    // Create a real source file so file_exists() returns TRUE naturally.
++    $sourceFile = tempnam(sys_get_temp_dir(), 'webp_ctrl_test_') . '.jpg';
++    touch($sourceFile);
++
++    try {
++      [$request, $target] = $this->buildRequest($sourceFile);
++      $scheme = 'file';
++
++      $derivativeUri = 'file:///nonexistent/derivative/' . basename($sourceFile);
++      $webpUri = $derivativeUri . '.webp';
++
++      $image = $this->createMock(Image::class);
++      $image->method('getSource')->willReturn($derivativeUri);
++
++      $imageFactory = $this->createMock(ImageFactory::class);
++      $imageFactory->method('get')->willReturn($image);
++
++      $webp = $this->createMock(Webp::class);
++      // Strip the .webp suffix so the controller can find the real source file.
++      $webp->method('getWebpDestination')
++        ->with('file://' . $target, '@directory@filename')
++        ->willReturn('file://' . $sourceFile);
++      $webp->method('getOrCreateWebpCopy')
++        ->with($derivativeUri)
++        ->willReturn($webpUri);
++
++      $imageStyle = $this->createMock(ImageStyleInterface::class);
++      $imageStyle->method('buildUri')->willReturn($derivativeUri);
++      $imageStyle->method('createDerivative')->willReturn(TRUE);
++
++      $response = $this->buildController($webp, $imageFactory)
++        ->deliver($request, $scheme, $imageStyle);
++
++      $this->assertSame(200, $response->getStatusCode());
++      $this->assertSame($webpUri, $response->getContent());
++    }
++    finally {
++      @unlink($sourceFile);
++    }
++  }
++
++  /**
++   * @covers ::deliver
++   *
++   * When the browser does not accept webp, getOrCreateWebpCopy() must never
++   * be called and a regular image response is returned.
++   */
++  public function testDeliverWebpNotAcceptedReturnsRegularResponse(): void {
++    $sourceFile = tempnam(sys_get_temp_dir(), 'webp_ctrl_test_') . '.jpg';
++    touch($sourceFile);
++
++    try {
++      [$request, $target] = $this->buildRequest($sourceFile, acceptWebp: FALSE);
++      $scheme = 'file';
++
++      $derivativeUri = 'file:///nonexistent/derivative/' . basename($sourceFile);
++
++      $image = $this->createMock(Image::class);
++      $image->method('getSource')->willReturn($derivativeUri);
++
++      $imageFactory = $this->createMock(ImageFactory::class);
++      $imageFactory->method('get')->willReturn($image);
++
++      $webp = $this->createMock(Webp::class);
++      $webp->method('getWebpDestination')
++        ->with('file://' . $target, '@directory@filename')
++        ->willReturn('file://' . $sourceFile);
++      $webp->expects($this->never())->method('getOrCreateWebpCopy');
++
++      $imageStyle = $this->createMock(ImageStyleInterface::class);
++      $imageStyle->method('buildUri')->willReturn($derivativeUri);
++      $imageStyle->method('createDerivative')->willReturn(TRUE);
++
++      $response = $this->buildController($webp, $imageFactory)
++        ->deliver($request, $scheme, $imageStyle);
++
++      $this->assertSame(200, $response->getStatusCode());
++      $this->assertSame($derivativeUri, $response->getContent());
++    }
++    finally {
++      @unlink($sourceFile);
++    }
++  }
++
++}
+diff --git a/tests/src/Unit/WebpTest.php b/tests/src/Unit/WebpTest.php
+index bf136b8..1f1d5e1 100644
+--- a/tests/src/Unit/WebpTest.php
++++ b/tests/src/Unit/WebpTest.php
+@@ -2,51 +2,149 @@
+ 
+ namespace Drupal\Tests\webp\Unit;
+ 
++use Drupal\Core\File\FileSystemInterface;
++use Drupal\Core\Image\ImageFactory;
++use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+ use Drupal\Tests\UnitTestCase;
++use Drupal\webp\Webp;
++use Psr\Log\LoggerInterface;
+ 
+ /**
+- * Simple test to ensure that asserts pass.
+- *
+- * @group phpunit_example
++ * @coversDefaultClass \Drupal\webp\Webp
++ * @group webp
+  */
+ class WebpTest extends UnitTestCase {
+ 
+   /**
+-   * Before a test method is run, setUp() is invoked.
++   * The Webp service under test.
+    *
+-   * Create new unit object.
++   * @var \Drupal\webp\Webp
++   */
++  protected Webp $webp;
++
++  /**
++   * {@inheritdoc}
+    */
+   public function setUp(): void {
+     parent::setUp();
+-    // Mock the class to avoid the constructor.
+-    $this->webp = $this->createMock('\Drupal\webp\Webp');
++    $this->webp = $this->buildWebp();
++  }
++
++  /**
++   * Returns a real Webp instance with mocked constructor dependencies.
++   */
++  protected function buildWebp(): Webp {
++    $loggerFactory = $this->createMock(LoggerChannelFactoryInterface::class);
++    $loggerFactory->method('get')->willReturn($this->createMock(LoggerInterface::class));
++
++    return new Webp(
++      $this->createMock(ImageFactory::class),
++      $loggerFactory,
++      $this->getStringTranslationStub(),
++      $this->getConfigFactoryStub(['webp.settings' => ['quality' => 80]]),
++      $this->createMock(FileSystemInterface::class),
++    );
++  }
++
++  /**
++   * Returns a partial Webp mock with only createWebpCopy() stubbed out.
++   *
++   * GetOrCreateWebpCopy() and getWebpDestination() use real logic.
++   */
++  protected function buildPartialWebpMock(): Webp {
++    $loggerFactory = $this->createMock(LoggerChannelFactoryInterface::class);
++    $loggerFactory->method('get')->willReturn($this->createMock(LoggerInterface::class));
++
++    return $this->getMockBuilder(Webp::class)
++      ->setConstructorArgs([
++        $this->createMock(ImageFactory::class),
++        $loggerFactory,
++        $this->getStringTranslationStub(),
++        $this->getConfigFactoryStub(['webp.settings' => ['quality' => 80]]),
++        $this->createMock(FileSystemInterface::class),
++      ])
++      ->onlyMethods(['createWebpCopy'])
++      ->getMock();
++  }
++
++  /**
++   * @covers ::getWebpSrcset
++   */
++  public function testGetWebpSrcset(): void {
++    $this->assertEquals("testimage.jpg.webp", $this->webp->getWebpSrcset("testimage.jpg"));
++    $this->assertEquals("testimage2.png.webp", $this->webp->getWebpSrcset("testimage2.png"));
++    $this->assertEquals("testimage2.jpeg.webp", $this->webp->getWebpSrcset("testimage2.jpeg"));
++    $this->assertEquals("testimage2.jpg.webp", $this->webp->getWebpSrcset("testimage2.jpg"));
++    $this->assertEquals("testimage2.ext.jpg.webp", $this->webp->getWebpSrcset("testimage2.ext.jpg"));
++    $this->assertEquals("testimage2.ext.ext.jpg.webp", $this->webp->getWebpSrcset("testimage2.ext.ext.jpg"));
++
++    // Double extensions.
++    $this->assertEquals("testimage2.png.jpg.webp", $this->webp->getWebpSrcset("testimage2.png.jpg"));
++    $this->assertEquals("testimage2.jpeg.png.jpg.webp", $this->webp->getWebpSrcset("testimage2.jpeg.png.jpg"));
++
++    // Srcset with width descriptor / pixel density.
++    $this->assertEquals("some/path/image.JPG.webp?itok=vOpRgtYZ 1x", $this->webp->getWebpSrcset("some/path/image.JPG?itok=vOpRgtYZ 1x"));
++    $this->assertEquals("some/path/image.JPG.webp?itok=vOpRgtYZ 1x, some/path/image.JPG.webp?itok=vOpRgtYZ 2x", $this->webp->getWebpSrcset("some/path/image.JPG?itok=vOpRgtYZ 1x, some/path/image.JPG?itok=vOpRgtYZ 2x"));
++
++    // Multiple images without descriptor.
++    $this->assertEquals("some/path/image.JPG.webp?itok=vOpRgtYZ, some/path/image.JPG.webp?itok=vOpRgtYZ", $this->webp->getWebpSrcset("some/path/image.JPG?itok=vOpRgtYZ, some/path/image.JPG?itok=vOpRgtYZ"));
++
++    // Multiple images with mixed extensions.
++    $this->assertEquals("some/path/image.png.JPG.webp?itok=vOpRgtYZ 1x, some/path/image.jpg.ext.JPG.webp?itok=vOpRgtYZ 2x", $this->webp->getWebpSrcset("some/path/image.png.JPG?itok=vOpRgtYZ 1x, some/path/image.jpg.ext.JPG?itok=vOpRgtYZ 2x"));
++    $this->assertEquals("some/path/image.png.JPG.webp?itok=vOpRgtYZ, some/path/image.jpg.ext.JPG.webp?itok=vOpRgtYZ", $this->webp->getWebpSrcset("some/path/image.png.JPG?itok=vOpRgtYZ, some/path/image.jpg.ext.JPG?itok=vOpRgtYZ"));
++  }
++
++  /**
++   * @covers ::getOrCreateWebpCopy
++   *
++   * When the webp derivative already exists on disk, createWebpCopy() must not
++   * be called — the cached file is returned directly.
++   */
++  public function testGetOrCreateWebpCopyExistingFileSkipsCreateWebpCopy(): void {
++    $webp = $this->buildPartialWebpMock();
++
++    // Use real temp files at absolute paths; no stream wrappers needed.
++    $sourceFile = tempnam(sys_get_temp_dir(), 'webp_test_') . '.jpg';
++    touch($sourceFile);
++    $info = pathinfo($sourceFile);
++    $webpFile = $info['dirname'] . '/' . $info['filename'] . '.' . $info['extension'] . '.webp';
++    touch($webpFile);
++
++    try {
++      $webp->expects($this->never())->method('createWebpCopy');
++      $this->assertSame($webpFile, $webp->getOrCreateWebpCopy($sourceFile));
++    }
++    finally {
++      @unlink($sourceFile);
++      @unlink($webpFile);
++    }
+   }
+ 
+   /**
+-   * @covers Drupal\webp\Webp::getWebpSrcset
++   * @covers ::getOrCreateWebpCopy
++   *
++   * When the webp derivative does not yet exist, createWebpCopy() is called
++   * exactly once to generate it.
+    */
+-  public function testgetWebpSrcset() {
+-    $this->assertEquals("testimage.webp", $this->webp->getWebpSrcset("testimage.jpg"));
+-    $this->assertEquals("testimage2.webp", $this->webp->getWebpSrcset("testimage2.png"));
+-    $this->assertEquals("testimage2.webp", $this->webp->getWebpSrcset("testimage2.jpeg"));
+-    $this->assertEquals("testimage2.webp", $this->webp->getWebpSrcset("testimage2.jpg"));
+-    $this->assertEquals("testimage2.ext.webp", $this->webp->getWebpSrcset("testimage2.ext.jpg"));
+-    $this->assertEquals("testimage2.ext.ext.webp", $this->webp->getWebpSrcset("testimage2.ext.ext.jpg"));
+-
+-    // Test that double extensions are handled properly.
+-    $this->assertEquals("testimage2.png.webp", $this->webp->getWebpSrcset("testimage2.png.jpg"));
+-    $this->assertEquals("testimage2.jpeg.png.webp", $this->webp->getWebpSrcset("testimage2.jpeg.png.jpg"));
+-
+-    // Test source sets with width descriptor/pixel density and multiple images.
+-    $this->assertEquals("some/path/image.webp?itok=vOpRgtYZ 1x", $this->webp->getWebpSrcset("some/path/image.JPG?itok=vOpRgtYZ 1x"));
+-    $this->assertEquals("some/path/image.webp?itok=vOpRgtYZ 1x, some/path/image.webp?itok=vOpRgtYZ 2x", $this->webp->getWebpSrcset("some/path/image.JPG?itok=vOpRgtYZ 1x, some/path/image.JPG?itok=vOpRgtYZ 2x"));
+-
+-    // Test source sets with multiple images but without width descriptor/pixel density.
+-    $this->assertEquals("some/path/image.webp?itok=vOpRgtYZ, some/path/image.webp?itok=vOpRgtYZ", $this->webp->getWebpSrcset("some/path/image.JPG?itok=vOpRgtYZ, some/path/image.JPG?itok=vOpRgtYZ"));
+-
+-    // And multiple source sets with multiple images.
+-    $this->assertEquals("some/path/image.png.webp?itok=vOpRgtYZ 1x, some/path/image.jpg.ext.webp?itok=vOpRgtYZ 2x", $this->webp->getWebpSrcset("some/path/image.png.JPG?itok=vOpRgtYZ 1x, some/path/image.jpg.ext.JPG?itok=vOpRgtYZ 2x"));
+-    $this->assertEquals("some/path/image.png.webp?itok=vOpRgtYZ, some/path/image.jpg.ext.webp?itok=vOpRgtYZ", $this->webp->getWebpSrcset("some/path/image.png.JPG?itok=vOpRgtYZ, some/path/image.jpg.ext.JPG?itok=vOpRgtYZ"));
++  public function testGetOrCreateWebpCopyMissingFileCallsCreateWebpCopy(): void {
++    $webp = $this->buildPartialWebpMock();
++
++    $sourceFile = tempnam(sys_get_temp_dir(), 'webp_test_') . '.jpg';
++    touch($sourceFile);
++    $info = pathinfo($sourceFile);
++    $webpFile = $info['dirname'] . '/' . $info['filename'] . '.' . $info['extension'] . '.webp';
++    // Intentionally do not create $webpFile — it must be absent.
++    try {
++      $webp->expects($this->once())
++        ->method('createWebpCopy')
++        ->with($sourceFile)
++        ->willReturn($webpFile);
++
++      $this->assertSame($webpFile, $webp->getOrCreateWebpCopy($sourceFile));
++    }
++    finally {
++      @unlink($sourceFile);
++    }
+   }
+ 
+ }
+diff --git a/webp.module b/webp.module
+index c449ebd..b0d44b3 100644
+--- a/webp.module
++++ b/webp.module
+@@ -96,6 +96,7 @@ function webp_flush_webp_derivatives(EntityInterface $entity) {
+   if (isset($entity) && $entity instanceof FieldableEntityInterface) {
+     $styles = NULL;
+     $file_system = NULL;
++    $webp = NULL;
+ 
+     // Loop all fields of the saved entity.
+     foreach ($entity->getFields() as $entity_fields) {
+@@ -103,6 +104,9 @@ function webp_flush_webp_derivatives(EntityInterface $entity) {
+       if ($entity_fields instanceof FileFieldItemList) {
+         try {
+           $file_uri = $entity_fields->entity->getFileUri();
++          if (!str_starts_with($entity_fields->entity->getMimeType(), 'image')) {
++            throw new \Exception('File is not an image');
++          }
+         }
+         catch (\Throwable $th) {
+           // Continue if for some reason the file uri failed to get.
+@@ -112,9 +116,10 @@ function webp_flush_webp_derivatives(EntityInterface $entity) {
+         // Loop through each image style and check for webp derivatives.
+         $styles = ($styles) ?: ImageStyle::loadMultiple(); // Only load once.
+         $file_system = ($file_system) ?: \Drupal::service('file_system'); // Only load once.
++        $webp = ($webp) ?: \Drupal::service('webp.webp'); // Only load once.
+         foreach ($styles as $style) {
+           $derivative_uri = $style->buildUri($file_uri);
+-          $derivative_webp_uri = preg_replace('/\.(png|jpg|jpeg)$/i', '.webp', $derivative_uri);
++          $derivative_webp_uri = $webp->getWebpDestination($derivative_uri, '@directory@filename.@extension.webp');
+ 
+           if (file_exists($derivative_webp_uri)) {
+             try {
